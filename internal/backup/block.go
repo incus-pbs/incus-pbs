@@ -117,9 +117,12 @@ type BlockStats struct {
 
 // BlockState persists the change-tracking chain (state_directory/block-state.json).
 type BlockState struct {
-	LibState string                 `json:"lib_state"` // proxmox_export_state, base64
-	Snapshot string                 `json:"snapshot"`  // last vm/<id>/<time> written
-	Devices  map[string]DeviceState `json:"devices"`
+	LibState string `json:"lib_state"` // proxmox_export_state, base64
+	// NativeState is the chain state of block_writer: native (base64). Each
+	// backend only sees its own state, so switching forces one full run.
+	NativeState string                 `json:"native_state,omitempty"`
+	Snapshot    string                 `json:"snapshot"` // last vm/<id>/<time> written
+	Devices     map[string]DeviceState `json:"devices"`
 }
 
 // DeviceState is the chain state of one block image.
@@ -132,6 +135,14 @@ type DeviceState struct {
 }
 
 const blockStateFile = "block-state.json"
+
+// backendState returns the state field of the given backend.
+func (st *BlockState) backendState(b BlockBackend) *string {
+	if _, native := b.(*nativeBackend); native {
+		return &st.NativeState
+	}
+	return &st.LibState
+}
 
 func loadBlockState(dir string) *BlockState {
 	st := &BlockState{Devices: map[string]DeviceState{}}
@@ -172,6 +183,9 @@ func (e *Engine) blockBackend() BlockBackend {
 	if e.Block != nil {
 		return e.Block
 	}
+	if e.Cfg.Backup.BlockWriter == "native" {
+		return defaultNative
+	}
 	return libBackend{}
 }
 
@@ -193,10 +207,14 @@ func (e *Engine) blockAvailable(rep *Report, log *slog.Logger) (BlockBackend, *B
 		log.Info("block_incremental_unavailable", "event", "block_incremental_unavailable", "reason", lerr.Error())
 		return nil, nil, false
 	}
-	rep.Versions["libproxmox-backup-qemu"] = backend.Version()
+	if _, native := backend.(*nativeBackend); native {
+		rep.Versions["block-writer"] = backend.Version()
+	} else {
+		rep.Versions["libproxmox-backup-qemu"] = backend.Version()
+	}
 	st := loadBlockState(e.Cfg.Storage.StateDirectory)
-	if st.LibState != "" {
-		if b, derr := base64.StdEncoding.DecodeString(st.LibState); derr == nil {
+	if sv := *st.backendState(backend); sv != "" {
+		if b, derr := base64.StdEncoding.DecodeString(sv); derr == nil {
 			_ = backend.ImportState(b)
 		}
 	}
@@ -413,9 +431,9 @@ func (e *Engine) blockSession(ctx context.Context, backend BlockBackend, st *Blo
 
 	// Advance the chain only after the PBS snapshot is final.
 	if libState, xerr := backend.ExportState(); xerr == nil {
-		st.LibState = base64.StdEncoding.EncodeToString(libState)
+		*st.backendState(backend) = base64.StdEncoding.EncodeToString(libState)
 	} else {
-		st.LibState = "" // forces full reads next time; never a wrong incremental
+		*st.backendState(backend) = "" // forces full reads next time; never a wrong incremental
 	}
 	st.Snapshot = snapshot
 	for i, im := range imgs {

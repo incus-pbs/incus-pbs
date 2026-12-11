@@ -138,6 +138,11 @@ type Backup struct {
 	BlockIncremental string `yaml:"block_incremental"`
 	// BlockFullInterval forces a full read of each block device at least this often.
 	BlockFullInterval Duration `yaml:"block_full_interval"`
+	// BlockWriter selects how changed-block images are written to PBS:
+	//   library - libproxmox-backup-qemu (default)
+	//   native  - built-in Go implementation of the PBS backup protocol
+	//             (experimental, no extra package needed)
+	BlockWriter string `yaml:"block_writer"`
 }
 
 // Logging options.
@@ -194,6 +199,7 @@ func Default() Config {
 			OnInstanceError: "abort", SnapshotExpiry: Duration(24 * time.Hour),
 			LockFile: "/run/incus-pbs.lock", HostConfigFiles: DefaultHostConfigFiles,
 			AutoCleanup: true, BlockIncremental: "auto", BlockFullInterval: Duration(7 * 24 * time.Hour),
+			BlockWriter: "library",
 		},
 		Logging: Logging{Level: "info", Format: "json"},
 	}
@@ -340,6 +346,11 @@ func (c *Config) Validate() error {
 	case "auto", "always", "off":
 	default:
 		add("backup.block_incremental must be auto, always or off, got %q", c.Backup.BlockIncremental)
+	}
+	switch c.Backup.BlockWriter {
+	case "library", "native":
+	default:
+		add("backup.block_writer must be library or native, got %q", c.Backup.BlockWriter)
 	}
 	if c.Backup.BlockFullInterval.D() < time.Hour {
 		add("backup.block_full_interval must be at least 1h")

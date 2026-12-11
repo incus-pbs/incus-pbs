@@ -328,3 +328,24 @@ func TestReleaseBookmarks(t *testing.T) {
 		t.Fatalf("foreign bookmark touched or ours left: %v", f.bookmarks)
 	}
 }
+
+func TestBlockWriterSelectsBackendAndState(t *testing.T) {
+	cfg := config.Default()
+	e := &Engine{Cfg: cfg}
+	if _, ok := e.blockBackend().(libBackend); !ok {
+		t.Fatal("default must be the library")
+	}
+	e.Cfg.Backup.BlockWriter = "native"
+	nb := e.blockBackend()
+	if _, ok := nb.(*nativeBackend); !ok {
+		t.Fatal("native not selected")
+	}
+	st := &BlockState{LibState: "lib"}
+	if *st.backendState(nb) != "" || *st.backendState(libBackend{}) != "lib" {
+		t.Fatal("backends must not share chain state")
+	}
+	// Foreign state (e.g. the library's) is ignored, not an error.
+	if err := nb.ImportState([]byte{0x01, 0x02}); err != nil {
+		t.Fatal(err)
+	}
+}
