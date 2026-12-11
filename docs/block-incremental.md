@@ -53,6 +53,12 @@ Correctness was verified by restoring images from the incremental chain: full, u
 - **ZFS tools:** `zstream` (part of zfsutils).
 - **PBS permissions:** the same token as before. `DatastoreBackup` on the namespace covers the `vm/` group.
 
+## Experimental: native writer without the library
+
+`backup.block_writer: native` writes the images with a built-in Go implementation of the PBS backup protocol (`internal/pbsproto`) instead of `libproxmox-backup-qemu0`. Then the library is not needed, and neither is the Proxmox VE repository. Change tracking, fallbacks and the snapshot layout are the same. Each writer keeps its own chain state, so switching between `library` and `native` makes the next run of each disk a full read.
+
+The native writer supports unencrypted and encrypted datastores. Key files may use kdf `none`, `scrypt` or `pbkdf2`; for the latter two, the password comes from `PBS_ENCRYPTION_PASSWORD`. Master keys (`rsa-encrypted.key`) are not supported yet. It has been tested against PBS 4.2 only, so it stays opt-in for now.
+
 ## Interaction with Incus snapshots
 
 ZFS refuses to roll back past a bookmark. While our bookmark exists, `incus snapshot restore` of a snapshot **older than the last backup** fails with "more recent snapshots or bookmarks exist". This was verified with Incus 7.6. Hence the modes:

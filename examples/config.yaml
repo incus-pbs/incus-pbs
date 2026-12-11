@@ -64,6 +64,9 @@ backup:
   #   off
   block_incremental: auto
   block_full_interval: 168h    # force a full read at least weekly
+  # How changed blocks are written: library (libproxmox-backup-qemu0) or
+  # native (built-in Go PBS protocol writer, experimental, no extra package).
+  block_writer: library
 
 # See docs/hooks.md. Commands are argv lists, never shell strings.
 hooks:

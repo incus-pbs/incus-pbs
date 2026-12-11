@@ -165,7 +165,11 @@ func (e *Engine) Check(ctx context.Context) []CheckResult {
 			add("block incremental", CheckFail, "zstream not found (zfsutils)")
 		} else {
 			st := loadBlockState(e.Cfg.Storage.StateDirectory)
-			add("block incremental", CheckOK, "mode %s, libproxmox-backup-qemu %s, %d tracked device(s)%s", mode, e.blockBackend().Version(), len(st.Devices),
+			writer := "libproxmox-backup-qemu " + e.blockBackend().Version()
+			if e.Cfg.Backup.BlockWriter == "native" {
+				writer = "native writer (experimental)"
+			}
+			add("block incremental", CheckOK, "mode %s, %s, %d tracked device(s)%s", mode, writer, len(st.Devices),
 				map[bool]string{true: "; NOTE: bookmarks block `incus snapshot restore` of older snapshots until `incus-pbs cleanup --release-bookmarks`", false: ""}[mode == "always"])
 		}
 	}
